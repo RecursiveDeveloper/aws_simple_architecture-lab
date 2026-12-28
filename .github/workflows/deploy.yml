@@ -1,0 +1,154 @@
+name: "Deploy AWS resources"
+
+on:
+  workflow_call:
+
+jobs:
+  static-analysis:
+    name: "IaC scanner using Trivy"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload the SARIF report to the Security tab
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v7
+
+      - name: "Load shared configuration"
+        uses: ./.github/actions/load-config
+
+      - name: "Trivy static code analysis"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "config" # scans IaC: CloudFormation templates
+          scan-ref: "${{ env.IACTEMPLATESPATH }}"
+          format: "sarif"
+          output: "trivy-report.sarif"
+          severity: "HIGH,CRITICAL"
+          exit-code: "1" # fail the job when HIGH or CRITICAL misconfigurations are found
+          trivyignores: .trivyignore # accepted findings are documented there
+
+      # if: always() -> publish the report even when the scan fails, so the
+      # findings that blocked the deploy are visible in the Security tab.
+      - name: "Export Trivy report to the Security tab"
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-report.sarif
+
+      - name: "Export Trivy report as artifact"
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-report
+          path: trivy-report.sarif
+          if-no-files-found: warn
+
+  deploy:
+    name: "Deploy Simple architecture S3, IAM, VPC, SGs, ALB and ASG"
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v7
+
+      - name: "Load shared configuration"
+        uses: ./.github/actions/load-config
+
+      - name: setup environment
+        uses: ./.github/actions/setup
+        with:
+          aws-region: ${{ vars.aws_region }}
+          aws-access-key: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      - name: "Deploy S3 bucket stack"
+        run: |
+          aws cloudformation deploy \
+            --stack-name "${S3BUCKETSTACKNAME}" \
+            --template-file "${IACTEMPLATESPATH}/template-s3.yml" \
+            --parameter-overrides "S3BucketName=${S3BUCKETNAME}" \
+            --no-fail-on-empty-changeset
+
+      # Flat bucket layout: the EC2 UserData (template-asg.yml) runs
+      # deploy_lamp.sh from the bucket root, with the other scripts next to it.
+      # empty_s3bucket.sh is CI-only and is intentionally NOT uploaded.
+      - name: "Upload installers to the artifacts bucket"
+        run: |
+          aws s3 cp scripts/deploy_lamp.sh           "s3://${S3BUCKETNAME}/deploy_lamp.sh"
+          aws s3 cp scripts/install_resources.sh     "s3://${S3BUCKETNAME}/install_resources.sh"
+          aws s3 cp scripts/config_apache.sh         "s3://${S3BUCKETNAME}/config_apache.sh"
+          aws s3 cp scripts/config_mariadb.sh        "s3://${S3BUCKETNAME}/config_mariadb.sh"
+          aws s3 cp scripts/config_static_files.sh   "s3://${S3BUCKETNAME}/config_static_files.sh"
+
+      - name: "Deploy IAM stack"
+        run: |
+          aws cloudformation deploy \
+            --stack-name "${IAMSTACKNAME}" \
+            --template-file "${IACTEMPLATESPATH}/template-iam.yml" \
+            --parameter-overrides "S3BucketName=${S3BUCKETNAME}" \
+            --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM \
+            --no-fail-on-empty-changeset
+
+      - name: "Deploy VPC stack"
+        run: |
+          aws cloudformation deploy \
+            --stack-name "${VPCSTACKNAME}" \
+            --template-file "${IACTEMPLATESPATH}/template-vpc.yml" \
+            --no-fail-on-empty-changeset
+
+      - name: "Deploy subnet stack"
+        run: |
+          aws cloudformation deploy \
+            --stack-name "${SUBNETSTACKNAME}" \
+            --template-file "${IACTEMPLATESPATH}/template-subnet.yml" \
+            --parameter-overrides "VpcStackName=${VPCSTACKNAME}" \
+            --no-fail-on-empty-changeset
+
+      - name: "Deploy route table stack"
+        run: |
+          aws cloudformation deploy \
+            --stack-name "${ROUTETABLESTACKNAME}" \
+            --template-file "${IACTEMPLATESPATH}/template-route_table.yml" \
+            --parameter-overrides \
+              "VpcStackName=${VPCSTACKNAME}" \
+              "SubnetStackName=${SUBNETSTACKNAME}" \
+            --no-fail-on-empty-changeset
+
+      - name: "Deploy security group stack"
+        run: |
+          aws cloudformation deploy \
+            --stack-name "${SECURITYGROUPSTACKNAME}" \
+            --template-file "${IACTEMPLATESPATH}/template-sg.yml" \
+            --parameter-overrides "VpcStackName=${VPCSTACKNAME}" \
+            --no-fail-on-empty-changeset
+
+      - name: "Deploy ALB stack"
+        run: |
+          aws cloudformation deploy \
+            --stack-name "${ALBSTACKNAME}" \
+            --template-file "${IACTEMPLATESPATH}/template-alb.yml" \
+            --parameter-overrides \
+              "VpcStackName=${VPCSTACKNAME}" \
+              "SubnetStackName=${SUBNETSTACKNAME}" \
+              "SecurityGroupStackName=${SECURITYGROUPSTACKNAME}" \
+            --no-fail-on-empty-changeset
+
+      - name: "Deploy ASG stack"
+        run: |
+          aws cloudformation deploy \
+            --stack-name "${ASGSTACKNAME}" \
+            --template-file "${IACTEMPLATESPATH}/template-asg.yml" \
+            --parameter-overrides \
+              "VpcStackName=${VPCSTACKNAME}" \
+              "SubnetStackName=${SUBNETSTACKNAME}" \
+              "SecurityGroupStackName=${SECURITYGROUPSTACKNAME}" \
+              "AlbStackName=${ALBSTACKNAME}" \
+              "IamStackName=${IAMSTACKNAME}" \
+              "S3BucketName=${S3BUCKETNAME}" \
+              "AmiId=${AMIID}" \
+              "InstanceType=${INSTANCETYPE}" \
+            --no-fail-on-empty-changeset
+

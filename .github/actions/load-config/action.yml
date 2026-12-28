@@ -1,0 +1,21 @@
+name: "Load pipeline config"
+description: "Appends .github/config/pipeline.env to GITHUB_ENV so every variable is available to subsequent steps of the job."
+
+runs:
+  using: "composite"
+  steps:
+    - name: "Load .github/config/pipeline.env into GITHUB_ENV"
+      shell: bash
+      run: |
+        set -euo pipefail
+        CONFIG_FILE="${GITHUB_WORKSPACE}/.github/config/pipeline.env"
+
+        if [[ ! -f "${CONFIG_FILE}" ]]; then
+          echo "::error::Config file not found: .github/config/pipeline.env (is the repository checked out?)"
+          exit 1
+        fi
+
+        # Keep only KEY=VALUE lines (skips comments and blank lines).
+        grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "${CONFIG_FILE}" >> "${GITHUB_ENV}"
+
+        echo "Loaded $(grep -cE '^[A-Za-z_][A-Za-z0-9_]*=' "${CONFIG_FILE}") variables from .github/config/pipeline.env"

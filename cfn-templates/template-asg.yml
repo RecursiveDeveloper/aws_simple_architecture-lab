@@ -1,0 +1,110 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: Asg cloudformation template
+
+Parameters:
+  VpcStackName:
+    Type: String
+    Description: Name of the VPC stack
+    MinLength: 1
+    MaxLength: 255
+  SubnetStackName:
+    Type: String
+    Description: Name of the subnet stack
+    MinLength: 1
+    MaxLength: 255
+  SecurityGroupStackName:
+    Type: String
+    Description: Name of the Security Group stack
+    MinLength: 1
+    MaxLength: 255
+  AlbStackName:
+    Type: String
+    Description: Name of the ALB stack
+    MinLength: 1
+    MaxLength: 255
+  IamStackName:
+    Type: String
+    Description: EC2 instance profile
+  S3BucketName:
+    Type: String
+    Description: Name of the S3 bucket
+    MinLength: 1
+    MaxLength: 255
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Description: Ubuntu Server AMI for the ASG instances (region-specific)
+    Default: ami-0864a011ed449f3f0
+  InstanceType:
+    Type: String
+    Description: EC2 instance type for the ASG instances (e.g. t3.micro, t3.medium)
+    Default: t3.medium
+
+Resources:
+  SimpleLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+        BlockDeviceMappings:
+        - Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            DeleteOnTermination: true
+            Encrypted: true
+          DeviceName: /dev/xvdcz
+        ImageId: !Ref AmiId
+        IamInstanceProfile:
+          Name:
+            Fn::ImportValue: !Sub ${IamStackName}-EC2InstanceProfile
+        InstanceType: !Ref InstanceType
+        Monitoring:
+          Enabled: false
+        SecurityGroupIds:
+        - Fn::ImportValue: !Sub ${SecurityGroupStackName}-SecurityGroupInstances
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            apt update -y
+
+            curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+            apt install unzip -y
+            unzip -qq awscliv2.zip
+            ./aws/install
+
+            DESTINATION_PATH="/opt/${S3BucketName}/"
+            S3_URI="s3://${S3BucketName}/"
+
+            aws s3 cp $S3_URI $DESTINATION_PATH --recursive
+            chmod +x -R $DESTINATION_PATH
+
+            apt install dos2unix -y
+            find $DESTINATION_PATH -type f -print0 | xargs -0 dos2unix
+
+            cd $DESTINATION_PATH
+            bash ./deploy_lamp.sh
+      LaunchTemplateName: SimpleLaunchTemplate
+      TagSpecifications:
+      - ResourceType: "launch-template"
+        Tags:
+        - Key: "Stack"
+          Value: "Development"
+      VersionDescription: 1.0
+
+  SimpleAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      AutoScalingGroupName: SimpleAutoScalingGroup
+      DesiredCapacity: 1
+      MaxSize: 1
+      MinSize: 1
+      LaunchTemplate:
+        LaunchTemplateId: !Ref SimpleLaunchTemplate
+        Version: !GetAtt SimpleLaunchTemplate.LatestVersionNumber
+      VPCZoneIdentifier:
+      - Fn::ImportValue: !Sub ${SubnetStackName}-PrivateSubnet1
+      - Fn::ImportValue: !Sub ${SubnetStackName}-PrivateSubnet2
+      TargetGroupARNs:
+      - Fn::ImportValue: !Sub ${AlbStackName}-TargetGroup
