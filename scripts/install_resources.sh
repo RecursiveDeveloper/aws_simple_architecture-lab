@@ -14,7 +14,7 @@ function install_apache {
     systemctl start apache2
     systemctl enable apache2
 
-    . ./build-up/config_apache.sh; config_apache_documents
+    . ./config_apache.sh; config_apache_documents
 }
 
 function install_mariadb {
@@ -24,7 +24,7 @@ function install_mariadb {
     systemctl enable mariadb
     echo -e "\n$(mariadb -V)\n"
 
-    . ./build-up/config_mariadb.sh; provision_db
+    . ./config_mariadb.sh; provision_db
 }
 
 function install_php {

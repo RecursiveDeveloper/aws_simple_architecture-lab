@@ -31,6 +31,14 @@ Parameters:
     Description: Name of the S3 bucket
     MinLength: 1
     MaxLength: 255
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Description: Ubuntu Server AMI for the ASG instances (region-specific)
+    Default: ami-0864a011ed449f3f0
+  InstanceType:
+    Type: String
+    Description: EC2 instance type for the ASG instances (e.g. t3.micro, t3.medium)
+    Default: t3.medium
 
 Resources:
   SimpleLaunchTemplate:
@@ -47,11 +55,11 @@ Resources:
             DeleteOnTermination: true
             Encrypted: true
           DeviceName: /dev/xvdcz
-        ImageId: ami-0c7217cdde317cfec
+        ImageId: !Ref AmiId
         IamInstanceProfile:
           Name:
             Fn::ImportValue: !Sub ${IamStackName}-EC2InstanceProfile
-        InstanceType: t3.medium
+        InstanceType: !Ref InstanceType
         Monitoring:
           Enabled: false
         SecurityGroupIds:
@@ -76,7 +84,7 @@ Resources:
             find $DESTINATION_PATH -type f -print0 | xargs -0 dos2unix
 
             cd $DESTINATION_PATH
-            bash ./deploy_LAMP.sh
+            bash ./deploy_lamp.sh
       LaunchTemplateName: SimpleLaunchTemplate
       TagSpecifications:
       - ResourceType: "launch-template"

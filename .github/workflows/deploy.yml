@@ -72,13 +72,16 @@ jobs:
             --parameter-overrides "S3BucketName=${S3BUCKETNAME}" \
             --no-fail-on-empty-changeset
 
+      # Flat bucket layout: the EC2 UserData (template-asg.yml) runs
+      # deploy_lamp.sh from the bucket root, with the other scripts next to it.
+      # empty_s3bucket.sh is CI-only and is intentionally NOT uploaded.
       - name: "Upload installers to the artifacts bucket"
         run: |
-          aws s3 cp scripts/deploy_lamp.sh           "s3://${S3BUCKETNAME}/deploy_LAMP.sh"
-          aws s3 cp scripts/install_resources.sh     "s3://${S3BUCKETNAME}/build-up/install_resources.sh"
-          aws s3 cp scripts/config_apache.sh         "s3://${S3BUCKETNAME}/build-up/config_apache.sh"
-          aws s3 cp scripts/config_mariadb.sh        "s3://${S3BUCKETNAME}/build-up/config_mariadb.sh"
-          aws s3 cp scripts/config_static_files.sh   "s3://${S3BUCKETNAME}/build-up/config_static_files.sh"
+          aws s3 cp scripts/deploy_lamp.sh           "s3://${S3BUCKETNAME}/deploy_lamp.sh"
+          aws s3 cp scripts/install_resources.sh     "s3://${S3BUCKETNAME}/install_resources.sh"
+          aws s3 cp scripts/config_apache.sh         "s3://${S3BUCKETNAME}/config_apache.sh"
+          aws s3 cp scripts/config_mariadb.sh        "s3://${S3BUCKETNAME}/config_mariadb.sh"
+          aws s3 cp scripts/config_static_files.sh   "s3://${S3BUCKETNAME}/config_static_files.sh"
 
       - name: "Deploy IAM stack"
         run: |
@@ -145,5 +148,7 @@ jobs:
               "AlbStackName=${ALBSTACKNAME}" \
               "IamStackName=${IAMSTACKNAME}" \
               "S3BucketName=${S3BUCKETNAME}" \
+              "AmiId=${AMIID}" \
+              "InstanceType=${INSTANCETYPE}" \
             --no-fail-on-empty-changeset
 
