@@ -1,0 +1,35 @@
+name: "Simple AWS architecture: deploy / destroy"
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What action would you like to do?"
+        required: true
+        type: choice
+        default: deploy
+        options:
+          - "deploy"
+          - "destroy"
+
+concurrency:
+  group: cfn-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: "Deploy"
+    if: ${{ github.event.inputs.action == 'deploy' }}
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      security-events: write # Trivy SARIF upload (Security tab)
+    secrets: inherit
+
+  destroy:
+    name: "Destroy"
+    if: ${{ github.event.inputs.action == 'destroy' }}
+    uses: ./.github/workflows/destroy.yml
+    permissions:
+      contents: read
+    secrets: inherit

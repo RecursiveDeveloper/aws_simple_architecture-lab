@@ -1,0 +1,69 @@
+name: "Destroy AWS resources"
+
+on:
+  workflow_call:
+
+jobs:
+  destroy:
+    name: "Destroy Simple architecture VPC, SGs, ALB and ASG"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v7
+
+      - name: "Load shared configuration"
+        uses: ./.github/actions/load-config
+
+      - name: setup environment
+        uses: ./.github/actions/setup
+        with:
+          aws-region: ${{ vars.aws_region }}
+          aws-access-key: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      - name: "Delete ASG stack"
+        run: |
+          aws cloudformation delete-stack --stack-name "${ASGSTACKNAME}"
+          aws cloudformation wait stack-delete-complete --stack-name "${ASGSTACKNAME}"
+
+      - name: "Delete ALB stack"
+        run: |
+          aws cloudformation delete-stack --stack-name "${ALBSTACKNAME}"
+          aws cloudformation wait stack-delete-complete --stack-name "${ALBSTACKNAME}"
+
+      - name: "Delete security group stack"
+        run: |
+          aws cloudformation delete-stack --stack-name "${SECURITYGROUPSTACKNAME}"
+          aws cloudformation wait stack-delete-complete --stack-name "${SECURITYGROUPSTACKNAME}"
+
+      - name: "Delete IAM stack"
+        run: |
+          aws cloudformation delete-stack --stack-name "${IAMSTACKNAME}"
+          aws cloudformation wait stack-delete-complete --stack-name "${IAMSTACKNAME}"
+
+      # The bucket must be emptied before S3Stack can be deleted
+      # (AWS refuses to delete non-empty buckets). jq is preinstalled on the runner.
+      - name: "Empty the artifacts bucket"
+        run: bash scripts/empty_s3bucket.sh "${S3BUCKETNAME}"
+
+      - name: "Delete S3 bucket stack"
+        run: |
+          aws cloudformation delete-stack --stack-name "${S3BUCKETSTACKNAME}"
+          aws cloudformation wait stack-delete-complete --stack-name "${S3BUCKETSTACKNAME}"
+
+      - name: "Delete route table stack"
+        run: |
+          aws cloudformation delete-stack --stack-name "${ROUTETABLESTACKNAME}"
+          aws cloudformation wait stack-delete-complete --stack-name "${ROUTETABLESTACKNAME}"
+
+      - name: "Delete subnet stack"
+        run: |
+          aws cloudformation delete-stack --stack-name "${SUBNETSTACKNAME}"
+          aws cloudformation wait stack-delete-complete --stack-name "${SUBNETSTACKNAME}"
+
+      - name: "Delete VPC stack"
+        run: |
+          aws cloudformation delete-stack --stack-name "${VPCSTACKNAME}"
+          aws cloudformation wait stack-delete-complete --stack-name "${VPCSTACKNAME}"
