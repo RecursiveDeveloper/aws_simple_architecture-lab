@@ -1,7 +1,7 @@
 # Trivy IaC Findings Report
 
 **Generated:** 2026-12-28
-**Scanner:** Trivy 0.77.0 (local run with the same checks as the pipeline; the workflow uses `aquasecurity/trivy-action@v0.36.0`, which bundles Trivy v0.69.x — findings may differ slightly between versions, but the checks below are stable)
+**Scanner:** Trivy 0.77.0 (local run with the same checks as the pipeline; the workflow uses `aquasecurity/trivy-action@v0.36.0`, which bundles Trivy v0.70.0 by default — findings may differ slightly between versions, but the checks below are stable)
 **Gate configuration:** `.github/workflows/deploy.yml` → `static-analysis` job → `severity: HIGH,CRITICAL`, `exit-code: 1` (the deploy is blocked when any HIGH or CRITICAL misconfiguration is found)
 
 ## How to reproduce
@@ -13,18 +13,17 @@ trivy config --severity HIGH,CRITICAL --exit-code 1 cfn-templates/
 
 ## Current state
 
-The gate **fails** the deploy pipeline. After removing `template-cfn.yml` (CloudFront, intentionally disabled and no longer deployed), **11 findings remain** across 4 templates:
+The gate **fails** the deploy pipeline with **2 findings** (verified by local Trivy scan, 2026-12-28; AWS-0132 is excluded via `.trivyignore`):
 
 | Template | Findings | Category |
 |---|---|---|
-| `template-s3.yml` | 5 (all HIGH) | A — ready-to-apply fixes |
 | `template-alb.yml` | 2 (1 HIGH, 1 CRITICAL) | B — intentional design, decision: leave failing for now |
-| `template-subnet.yml` | 2 (all HIGH) | A — ready-to-apply fixes |
-| `template-asg.yml` | 1 (HIGH) | A — ready-to-apply fixes |
 
 ---
 
 ## Category A — findings with verified fixes (9)
+
+> **Status (2026-12-28): APPLIED.** A1, A3, A4, A5 and A2-option-1 (SSE-S3) are live in `cfn-templates/`. Re-scan verified: 8 of 9 findings cleared; only AWS-0132 remains, as predicted for the SSE-S3 choice.
 
 All snippets below were applied to a copy of the templates and re-scanned: each one clears its finding under Trivy 0.77.0.
 
@@ -55,6 +54,8 @@ No impact on the pipeline: the deploy uses `aws s3 cp` with account credentials,
 ### A2. `template-s3.yml` — bucket has no encryption at all (AWS-0132 reports under this, HIGH)
 
 The bucket declares no `BucketEncryption`, so objects rely on the AWS account default. **Caveat (verified):** adding SSE-S3 (`AES256`) encrypts the bucket but **AWS-0132 keeps failing** — this specific check demands a *customer-managed* KMS key (SSE-KMS + CMK).
+
+**Resolution (2026-12-28):** option 1 applied (`AES256`) and the residual AWS-0132 finding **accepted** — this is a lab artifacts bucket. The check is listed in `.trivyignore`, which the workflow passes to the scan via the `trivyignores` input.
 
 Options:
 
@@ -129,7 +130,7 @@ Both in `template-alb.yml`. Decision recorded 2026-12-28: **leave failing for no
 **When you return to this**, the two options are:
 
 1. **Proper fix** — ACM cert + HTTPS listener + SG rule (above).
-2. **Documented acceptance** — commit a `.trivyignore` at the repo root with `AVD-AWS-0053` / `AVD-AWS-0054` and remove it when TLS lands. The workflow passes `trivyignores: .trivyignore` if you choose this path (the input needs to be added to the Trivy step).
+2. **Documented acceptance** — add `AVD-AWS-0053` / `AVD-AWS-0054` to the existing `.trivyignore` and remove them when TLS lands. The workflow already passes `trivyignores: .trivyignore`, so this is a one-line change.
 
 ---
 
@@ -147,7 +148,12 @@ Both in `template-alb.yml`. Decision recorded 2026-12-28: **leave failing for no
 | 2026-12-28 | CloudFront template deleted (architecture intentionally disabled) |
 | 2026-12-28 | ALB internet-facing + HTTP: no ignore entries, gate keeps failing until TLS is added |
 | 2026-12-28 | Category A fixes documented here, **not yet applied** to `cfn-templates/` |
+| 2026-12-28 | Category A applied: A1, A3, A4, A5 + A2 option 1 (SSE-S3). Local scan verified: findings drop 11 → 3 |
+| 2026-12-28 | AWS-0132 accepted (lab artifacts bucket, SSE-S3 sufficient); `.trivyignore` added and wired into the workflow via the `trivyignores` input |
 
-## Applying category A
+## Path to a passing gate
 
-When you're ready, the verified snippets above can be applied as-is to `template-s3.yml`, `template-alb.yml`, `template-asg.yml` and `template-subnet.yml`. After applying A1, A3, A4 and A5 (plus AES256 for A2), a local verification scan drops to exactly 3 findings: AWS-0132 (S3 CMK) + AWS-0053/0054 (category B). With A2 option 2 or a `.trivyignore` entry for 0132, only the two category B findings remain.
+A1, A3, A4, A5 plus A2-option-1 (SSE-S3 `AES256`) are applied to `cfn-templates/`, and AWS-0132 is accepted via `.trivyignore` (2026-12-28). The scan now reports exactly **2 findings**, both category B. The only remaining decision is the ALB:
+
+1. **Proper fix** — ACM cert + HTTPS listener (`Protocol: HTTPS / Port: 443` with `Certificates`) + port 443 in the ALB security group.
+2. **Documented acceptance** — add `AVD-AWS-0053` / `AVD-AWS-0054` to the existing `.trivyignore` until TLS lands.

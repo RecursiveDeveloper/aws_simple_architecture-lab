@@ -26,6 +26,7 @@ jobs:
           output: "trivy-report.sarif"
           severity: "HIGH,CRITICAL"
           exit-code: "1" # fail the job when HIGH or CRITICAL misconfigurations are found
+          trivyignores: .trivyignore # accepted findings are documented there
 
       # if: always() -> publish the report even when the scan fails, so the
       # findings that blocked the deploy are visible in the Security tab.

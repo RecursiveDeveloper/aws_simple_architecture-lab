@@ -1,0 +1,7 @@
+# Trivy ignore file (https://trivy.dev/latest/docs/configuration/filtering/)
+#
+# AVD-AWS-0132: S3 bucket does not use a customer-managed KMS key (SSE-KMS).
+# Accepted 2026-12-28: this is a lab artifacts bucket and SSE-S3 (AES256)
+# is considered sufficient protection. If the bucket ever holds production
+# data, remove this entry and provision a KMS CMK instead.
+AVD-AWS-0132

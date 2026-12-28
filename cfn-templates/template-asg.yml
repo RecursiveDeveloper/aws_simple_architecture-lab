@@ -37,6 +37,9 @@ Resources:
     Type: AWS::EC2::LaunchTemplate
     Properties:
       LaunchTemplateData:
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
         BlockDeviceMappings:
         - Ebs:
             VolumeSize: 8

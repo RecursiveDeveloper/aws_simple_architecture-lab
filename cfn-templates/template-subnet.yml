@@ -17,7 +17,7 @@ Resources:
         Fn::ImportValue: !Sub ${VpcStackName}-VPC
       CidrBlock: 10.0.1.0/24
       AvailabilityZone: !Select [0, {'Fn::GetAZs': !Ref 'AWS::Region'}]
-      MapPublicIpOnLaunch: true
+      MapPublicIpOnLaunch: false
       Tags:
       - Key: Name
         Value: SimplePublicSubnet1
@@ -51,7 +51,7 @@ Resources:
         Fn::ImportValue: !Sub ${VpcStackName}-VPC
       CidrBlock: 10.0.3.0/24
       AvailabilityZone: !Select [1, {'Fn::GetAZs': !Ref 'AWS::Region'}]
-      MapPublicIpOnLaunch: true
+      MapPublicIpOnLaunch: false
       Tags:
       - Key: Name
         Value: SimplePublicSubnet2
