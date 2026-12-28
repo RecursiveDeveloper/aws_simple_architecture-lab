@@ -13,11 +13,13 @@ trivy config --severity HIGH,CRITICAL --exit-code 1 cfn-templates/
 
 ## Current state
 
-The gate **fails** the deploy pipeline with **2 findings** (verified by local Trivy scan, 2026-12-28; AWS-0132 is excluded via `.trivyignore`):
+The gate **passes**: 0 findings (verified by local Trivy scan, 2026-12-28). All accepted findings are documented with rationale in `.trivyignore`:
 
-| Template | Findings | Category |
-|---|---|---|
-| `template-alb.yml` | 2 (1 HIGH, 1 CRITICAL) | B — intentional design, decision: leave failing for now |
+| Check | Template | Severity | Acceptance |
+|---|---|---|---|
+| AWS-0132 | `template-s3.yml` | HIGH | Permanent for the lab: SSE-S3 is sufficient for an artifacts bucket |
+| AWS-0053 | `template-alb.yml` | HIGH | **Temporary** — public ALB is the design; TLS work planned soon |
+| AWS-0054 | `template-alb.yml` | CRITICAL | **Temporary** — plain HTTP listener; TLS work planned soon |
 
 ---
 
@@ -118,19 +120,19 @@ MapPublicIpOnLaunch: false
 
 ---
 
-## Category B — intentional design, left failing by decision (2)
+## Category B — intentional design, temporarily accepted (2)
 
-Both in `template-alb.yml`. Decision recorded 2026-12-28: **leave failing for now**, no `.trivyignore` entries. Until resolved, every deploy run fails at the `static-analysis` job.
+Both in `template-alb.yml`. Decision recorded 2026-12-28: **temporary lab acceptance** — both checks are in `.trivyignore` with a REMOVE-WHEN-TLS-LANDS note, and the proper fix is planned for the near future. The gate passes; these entries are debt to clean up, not decisions to revisit.
 
 | Check | Severity | Why it fires | What a real fix looks like |
 |---|---|---|---|
 | AWS-0053 | HIGH | ALB `Scheme: internet-facing` | This **is** the design — a public LAMP site. An internal ALB would disconnect it from the internet. There is nothing to change short of re-architecting behind CloudFront again. |
 | AWS-0054 | CRITICAL | Listener on `Port: 80 / Protocol: HTTP` — no TLS | TLS termination was CloudFront's job; CloudFront is now disabled. Fixing properly needs: ACM certificate (requires a domain), a `Protocol: HTTPS / Port: 443` listener with `Certificates`, and opening 443 (CloudFront managed prefix list or 0.0.0.0/0) in the ALB security group. |
 
-**When you return to this**, the two options are:
+**Planned follow-up (the only open item):**
 
 1. **Proper fix** — ACM cert + HTTPS listener + SG rule (above).
-2. **Documented acceptance** — add `AVD-AWS-0053` / `AVD-AWS-0054` to the existing `.trivyignore` and remove them when TLS lands. The workflow already passes `trivyignores: .trivyignore`, so this is a one-line change.
+2. When it lands, **delete the `AVD-AWS-0053` / `AVD-AWS-0054` entries from `.trivyignore`** — the gate will then enforce them again.
 
 ---
 
@@ -150,10 +152,15 @@ Both in `template-alb.yml`. Decision recorded 2026-12-28: **leave failing for no
 | 2026-12-28 | Category A fixes documented here, **not yet applied** to `cfn-templates/` |
 | 2026-12-28 | Category A applied: A1, A3, A4, A5 + A2 option 1 (SSE-S3). Local scan verified: findings drop 11 → 3 |
 | 2026-12-28 | AWS-0132 accepted (lab artifacts bucket, SSE-S3 sufficient); `.trivyignore` added and wired into the workflow via the `trivyignores` input |
+| 2026-12-28 | Category B temporarily accepted in `.trivyignore` (lab); TLS fix planned for the near future — entries flagged for removal when it lands. Scan verified: 0 findings, gate passes |
 
-## Path to a passing gate
+## Gate status: passing (2026-12-28)
 
-A1, A3, A4, A5 plus A2-option-1 (SSE-S3 `AES256`) are applied to `cfn-templates/`, and AWS-0132 is accepted via `.trivyignore` (2026-12-28). The scan now reports exactly **2 findings**, both category B. The only remaining decision is the ALB:
+All category A fixes are applied to `cfn-templates/`, and the three accepted findings (AWS-0132 permanent, AWS-0053/0054 temporary) are documented in `.trivyignore`. The scan reports **0 findings** — the deploy pipeline is unblocked end to end.
 
-1. **Proper fix** — ACM cert + HTTPS listener (`Protocol: HTTPS / Port: 443` with `Certificates`) + port 443 in the ALB security group.
-2. **Documented acceptance** — add `AVD-AWS-0053` / `AVD-AWS-0054` to the existing `.trivyignore` until TLS lands.
+**Only open follow-up — ALB TLS** (removes the AWS-0053/0054 debt):
+
+- ACM certificate (requires a domain for DNS validation)
+- `Protocol: HTTPS / Port: 443` listener with `Certificates`
+- Port 443 opened in the ALB security group
+- Delete the two temporary entries from `.trivyignore` when done

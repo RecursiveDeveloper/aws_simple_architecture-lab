@@ -5,3 +5,11 @@
 # is considered sufficient protection. If the bucket ever holds production
 # data, remove this entry and provision a KMS CMK instead.
 AVD-AWS-0132
+#
+# AVD-AWS-0053: ALB is internet-facing (public LAMP site - by design).
+# AVD-AWS-0054: ALB listener uses plain HTTP (no TLS termination).
+# Accepted 2026-12-28 as a TEMPORARY lab exception. The proper fix (ACM
+# certificate, HTTPS listener on port 443, security group update) is
+# planned for the near future. REMOVE BOTH ENTRIES when TLS lands.
+AVD-AWS-0053
+AVD-AWS-0054
