@@ -17,8 +17,10 @@ jobs:
       - name: "Load shared configuration"
         uses: ./.github/actions/load-config
 
+      # Pinned by full commit SHA (v0.36.0): mutable tags of this action were
+      # hijacked once (GHSA-69fq-xp46-6x23), so a tag alone is not a security boundary.
       - name: "Trivy static code analysis"
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: "config" # scans IaC: CloudFormation templates
           scan-ref: "${{ env.IACTEMPLATESPATH }}"

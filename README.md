@@ -100,7 +100,7 @@ The launch template's UserData downloads the **whole artifacts bucket** to `/opt
 |---|---|---|
 | `deploy_lamp.sh` | All | Orchestrator: Init → Build → Deploy |
 | `install_resources.sh` | Init | Installs git, Apache, MariaDB and PHP via apt |
-| `config_apache.sh` | Build | Sets the document root and PHP index priority |
+| `config_apache.sh` | Init | Sets the document root and PHP index priority (invoked from `install_resources.sh`) |
 | `config_static_files.sh` | Build | Clones [`roxsross/bootcamp-devops-2023`](https://github.com/roxsross/bootcamp-devops-2023) and copies the `devopstravel` PHP app to `/var/www/html` |
 | `config_mariadb.sh` | Build | Provisions the `devopstravel` database, imports its SQL script and patches `config.php` credentials |
 | `empty_s3bucket.sh` | CI only | Purges object versions and delete markers so the bucket stack can be deleted |
@@ -120,7 +120,7 @@ Required AWS permissions: CloudFormation, EC2 (VPC, subnets, EIPs, NAT), IAM, S3
 
 ### 2. Artifacts Bucket Name
 
-S3 bucket names are globally unique. Set `S3BUCKETNAME` in [`.github/config/pipeline.env`](.github/config/pipeline.env) to a bucket you own — the current value (`simpleawsarchitecture-artifacts-20240214.6`) works if it already exists in your account from earlier runs of this lab; otherwise change it before your first deploy.
+S3 bucket names are globally unique. Set `S3BUCKETNAME` in [`.github/config/pipeline.env`](.github/config/pipeline.env) to a bucket you own — the current value (`simpleawsarchitecture-artifacts-20261228.1`) works if it already exists in your account from earlier runs of this lab; otherwise change it before your first deploy.
 
 ### 3. Region (optional)
 
@@ -134,7 +134,7 @@ Trigger the workflow manually from the **Actions** tab using `workflow_dispatch`
 
 The workflow is defined in [`.github/workflows/main.yml`](.github/workflows/main.yml) and delegates to:
 
-- [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — runs the **Trivy gate** first: every CloudFormation template is scanned for misconfigurations and the deploy **fails on HIGH or CRITICAL findings**. Four exceptions are documented in [`.trivyignore`](.trivyignore) (see [Notes](#notes)). The SARIF report lands in the repository **Security** tab and in the run **Artifacts** for review. On success it deploys the nine stacks in dependency order and uploads the installer scripts to the artifacts bucket.
+- [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — runs the **Trivy gate** first: every CloudFormation template is scanned for misconfigurations and the deploy **fails on HIGH or CRITICAL findings**. Four exceptions are documented in [`.trivyignore`](.trivyignore) (see [Notes](#notes)). The SARIF report lands in the repository **Security** tab and in the run **Artifacts** for review. On success it deploys the eight stacks in dependency order and uploads the installer scripts to the artifacts bucket.
 - [`.github/workflows/destroy.yml`](.github/workflows/destroy.yml) — deletes the stacks in reverse creation order and empties the artifacts bucket first (AWS refuses to delete non-empty buckets).
 
 ### Accessing the Application
@@ -216,8 +216,8 @@ All pipeline values live in [`.github/config/pipeline.env`](.github/config/pipel
 | Variable | Purpose | Default |
 |---|---|---|
 | `AWS_REGION` | Fallback region when no `aws_region` repo variable is set | `us-east-1` |
-| `*STACKNAME` | The nine CloudFormation stack names | `VpcStack`, `SgStack`, … |
-| `S3BUCKETNAME` | Artifacts bucket (must be globally unique) | `simpleawsarchitecture-artifacts-20240214.6` |
+| `*STACKNAME` | The eight CloudFormation stack names | `VpcStack`, `SgStack`, … |
+| `S3BUCKETNAME` | Artifacts bucket (must be globally unique) | `simpleawsarchitecture-artifacts-20261228.1` |
 | `AMIID` | ASG image (Ubuntu, region-locked) | `ami-0864a011ed449f3f0` (26.04 LTS, 2026-12-18) |
 | `INSTANCETYPE` | ASG instance type | `t3.medium` |
 | `IACTEMPLATESPATH` | CloudFormation templates directory | `cfn-templates` |

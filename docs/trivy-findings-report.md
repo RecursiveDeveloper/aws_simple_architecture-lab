@@ -1,6 +1,6 @@
 # Trivy IaC Findings Report
 
-**Generated:** 2026-12-28
+**Generated:** 2026-12-28 · **Last updated:** 2026-12-30
 **Scanner:** Trivy 0.77.0 (local run with the same checks as the pipeline; the workflow uses `aquasecurity/trivy-action@v0.36.0`, which bundles Trivy v0.70.0 by default — findings may differ slightly between versions, but the checks below are stable)
 **Gate configuration:** `.github/workflows/deploy.yml` → `static-analysis` job → `severity: HIGH,CRITICAL`, `exit-code: 1` (the deploy is blocked when any HIGH or CRITICAL misconfiguration is found)
 
@@ -13,13 +13,15 @@ trivy config --severity HIGH,CRITICAL --exit-code 1 cfn-templates/
 
 ## Current state
 
-The gate **passes**: 0 findings (verified by local Trivy scan, 2026-12-28). All accepted findings are documented with rationale in `.trivyignore`:
+The gate **passes**: 0 findings (verified by local Trivy scan, 2026-12-30). All accepted findings are documented with rationale in `.trivyignore`, plus one inline suppression in the template itself:
 
 | Check | Template | Severity | Acceptance |
 |---|---|---|---|
 | AWS-0132 | `template-s3.yml` | HIGH | Permanent for the lab: SSE-S3 is sufficient for an artifacts bucket |
 | AWS-0053 | `template-alb.yml` | HIGH | **Temporary** — public ALB is the design; TLS work planned soon |
 | AWS-0054 | `template-alb.yml` | CRITICAL | **Temporary** — plain HTTP listener; TLS work planned soon |
+| AWS-0011 | `template-cfn.yml` | HIGH | **Lab-only** — WAF is metered and CLOUDFRONT-scoped web ACLs must live in us-east-1 |
+| AWS-0013 | `template-cfn.yml` | HIGH | **Lab-only** — inline `# trivy:ignore:` comment; the default `*.cloudfront.net` certificate pins the viewer policy to TLSv1 |
 
 ---
 
@@ -127,7 +129,7 @@ Both in `template-alb.yml`. Decision recorded 2026-12-28: **temporary lab accept
 | Check | Severity | Why it fires | What a real fix looks like |
 |---|---|---|---|
 | AWS-0053 | HIGH | ALB `Scheme: internet-facing` | This **is** the design — a public LAMP site. An internal ALB would disconnect it from the internet. There is nothing to change short of re-architecting behind CloudFront again. |
-| AWS-0054 | CRITICAL | Listener on `Port: 80 / Protocol: HTTP` — no TLS | TLS termination was CloudFront's job; CloudFront is now disabled. Fixing properly needs: ACM certificate (requires a domain), a `Protocol: HTTPS / Port: 443` listener with `Certificates`, and opening 443 (CloudFront managed prefix list or 0.0.0.0/0) in the ALB security group. |
+| AWS-0054 | CRITICAL | Listener on `Port: 80 / Protocol: HTTP` — no TLS | TLS termination was CloudFront's job; the CloudFront template is restored but stays outside the CI deploy order, so the ALB still serves plain HTTP. Fixing properly needs: ACM certificate (requires a domain), a `Protocol: HTTPS / Port: 443` listener with `Certificates`, and opening 443 (CloudFront managed prefix list or 0.0.0.0/0) in the ALB security group. |
 
 **Planned follow-up (the only open item):**
 
@@ -136,9 +138,15 @@ Both in `template-alb.yml`. Decision recorded 2026-12-28: **temporary lab accept
 
 ---
 
-## Category C — resolved by removal (3)
+## Category C — CloudFront template: removed, then restored (3)
 
-`template-cfn.yml` (CloudFront, intentionally disabled, no stacks deployed) produced AWS-0011 (no WAF, HIGH), AWS-0012 (`allow-all` viewer protocol, CRITICAL) and AWS-0013 (minimum TLS version, HIGH). The template has been **deleted** (recoverable from git history); these findings no longer appear.
+The original `template-cfn.yml` produced AWS-0011 (no WAF, HIGH), AWS-0012 (`allow-all` viewer protocol, CRITICAL) and AWS-0013 (minimum TLS version, HIGH), and was **deleted** on 2026-12-28. On **2026-12-30 it was restored** — still outside the CI deploy order — and its findings were resolved as follows:
+
+| Check | Outcome after restoration |
+|---|---|
+| AWS-0012 (`allow-all` viewer protocol, CRITICAL) | **Fixed** — `ViewerProtocolPolicy: redirect-to-https` clears the check |
+| AWS-0011 (no WAF, HIGH) | **Accepted** in `.trivyignore` — AWS WAF is metered and CLOUDFRONT-scoped web ACLs must live in us-east-1 |
+| AWS-0013 (minimum TLS version, HIGH) | **Accepted, inline suppression** directly above `MyCloudFrontDistribution` — the default `*.cloudfront.net` certificate pins the viewer policy to TLSv1 regardless of `MinimumProtocolVersion`; a real fix needs a custom domain + ACM certificate (us-east-1) |
 
 ---
 
@@ -153,10 +161,14 @@ Both in `template-alb.yml`. Decision recorded 2026-12-28: **temporary lab accept
 | 2026-12-28 | Category A applied: A1, A3, A4, A5 + A2 option 1 (SSE-S3). Local scan verified: findings drop 11 → 3 |
 | 2026-12-28 | AWS-0132 accepted (lab artifacts bucket, SSE-S3 sufficient); `.trivyignore` added and wired into the workflow via the `trivyignores` input |
 | 2026-12-28 | Category B temporarily accepted in `.trivyignore` (lab); TLS fix planned for the near future — entries flagged for removal when it lands. Scan verified: 0 findings, gate passes |
+| 2026-12-30 | Line endings normalized to LF (`.gitattributes` added); the committed CRLF had broken `empty_s3bucket.sh` on the runner |
+| 2026-12-30 | `template-cfn.yml` restored (un-deleted); AWS-0012 fixed with `redirect-to-https`; the stack stays out of the CI deploy order |
+| 2026-12-30 | AWS-0011 accepted in `.trivyignore` (WAF metered, CLOUDFRONT-scoped ACLs must live in us-east-1); AWS-0013 suppressed inline in the template (default certificate pins TLSv1) |
+| 2026-12-30 | `empty_s3bucket.sh` rewritten to batch deletes (1000/call API limit); scan re-verified with Trivy 0.77.0: 0 findings, exit 0 |
 
-## Gate status: passing (2026-12-28)
+## Gate status: passing (2026-12-30)
 
-All category A fixes are applied to `cfn-templates/`, and the three accepted findings (AWS-0132 permanent, AWS-0053/0054 temporary) are documented in `.trivyignore`. The scan reports **0 findings** — the deploy pipeline is unblocked end to end.
+All category A fixes are applied to `cfn-templates/`. Accepted findings: four in `.trivyignore` (AWS-0132 permanent; AWS-0053/0054 temporary until ALB TLS lands; AWS-0011 CloudFront/WAF, lab-only) plus one inline suppression in `template-cfn.yml` (AWS-0013, default certificate pins TLSv1). The local scan (Trivy 0.77.0) reports **0 findings** and exits `0` — the deploy pipeline is unblocked end to end. CI runs Trivy v0.70.0 via `trivy-action`; both suppression mechanisms are supported at that version, but watch the first run after the restoration.
 
 **Only open follow-up — ALB TLS** (removes the AWS-0053/0054 debt):
 
