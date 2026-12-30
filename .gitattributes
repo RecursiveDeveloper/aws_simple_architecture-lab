@@ -1,0 +1,28 @@
+# Line-ending policy for this repository.
+#
+# Normalize every text file to LF in the repository AND on checkout, so the
+# bytes are identical on Linux (CI runners, WSL) and Windows (local edits).
+# Without this, git stores mixed CRLF/LF blobs and `git status` fills with
+# phantom "modified" files whenever a Windows editor rewrites files.
+#
+# `text=auto` lets git auto-detect text vs binary; `eol=lf` forces the
+# working-tree checkout to LF for everything detected as text.
+* text=auto eol=lf
+
+# Shell scripts are the critical case: bash fails on CR with
+#   syntax error near unexpected token $'{\r'
+# (destroy.yml runs scripts/empty_s3bucket.sh directly from the checkout,
+# and the other scripts run on EC2 after dos2unix — keep them LF everywhere).
+*.sh text eol=lf
+
+# Explicit (already covered by the catch-all above, spelled out for clarity).
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.md   text eol=lf
+*.env  text eol=lf
+
+# Never touch binaries.
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.zip  binary

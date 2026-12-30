@@ -1,0 +1,21 @@
+# OS junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+
+# Local AWS CLI install (files left behind by .github/actions/setup when run locally)
+awscliv2.zip
+aws/
+
+# Local Trivy output (CI generates trivy-report.sarif into the workspace)
+trivy-report.sarif
+.cache/
+
+# Local environment overrides — keep shared config in .github/config/pipeline.env
+.env.local
+*.local.env
