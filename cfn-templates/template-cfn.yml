@@ -1,0 +1,93 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: Cloudfront cloudformation template
+
+Parameters:
+  AlbStackName:
+    Type: String
+    Description: Name of the ALB stack
+    MinLength: 1
+    MaxLength: 255
+  
+Resources:
+  MyVpcOrigin:
+    Type: AWS::CloudFront::VpcOrigin
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Exposes the internal ALB as a CloudFront VPC origin, enabling private connectivity between CloudFront and the ALB without requiring a public endpoint.
+        trust:
+          src: infer
+          conf: low
+          note: rationale not documented
+    Properties:
+      Tags: 
+        - Key: Environment
+          Value: "devops"
+      VpcOriginEndpointConfig: 
+        Arn: 
+          Fn::ImportValue: !Sub ${AlbStackName}-AlbArn
+        HTTPPort: 80
+        HTTPSPort: 443
+        IpAddressType: ipv4
+        Name: !Sub ${AlbStackName}-VpcOrigin
+        OriginProtocolPolicy: http-only
+        OriginSSLProtocols: 
+          - TLSv1.2
+
+  # AWS-0013 accepted risk: with the default *.cloudfront.net certificate, CloudFront pins
+  # the security policy to TLSv1 and ignores MinimumProtocolVersion. Fixing requires a
+  # custom domain + ACM certificate in us-east-1, which this lab does not use.
+  # trivy:ignore:AVD-AWS-0013
+  MyCloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Distributes traffic to the internal ALB via VPC origin, enforcing HTTPS redirection and applying caching/request policies for dynamic content.
+        trust:
+          src: infer
+          conf: low
+          note: rationale not documented
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Origins:
+          - Id: InternalAlbOrigin
+            DomainName: 
+              Fn::ImportValue: !Sub ${AlbStackName}-DnsName
+            VpcOriginConfig:
+              VpcOriginId: !GetAtt MyVpcOrigin.Id
+              OriginReadTimeout: 30
+              OriginKeepaliveTimeout: 5
+        DefaultCacheBehavior:
+          TargetOriginId: InternalAlbOrigin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          # Managed-CachingDisabled policy ID (recommended for dynamic ALB traffic)
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          # Managed-AllViewerExceptHostHeader policy ID
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+
+Outputs:
+  DistributionId:
+    Description: CloudFront Distribution ID
+    Value: !Ref MyCloudFrontDistribution
+    Export:
+      Name: !Sub "${AWS::StackName}-DistributionId"
+
+  DistributionDomainName:
+    Description: CloudFront Distribution Domain Name
+    Value: !GetAtt MyCloudFrontDistribution.DomainName
+    Export:
+      Name: !Sub "${AWS::StackName}-DistributionDomainName"
+
+  VpcOriginId:
+    Description: CloudFront VPC Origin ID
+    Value: !GetAtt MyVpcOrigin.Id
+    Export:
+      Name: !Sub "${AWS::StackName}-VpcOriginId"

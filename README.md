@@ -48,6 +48,7 @@ aws_simple_architecture-lab/
 ├── cfn-templates/
 │   ├── template-alb.yml
 │   ├── template-asg.yml
+│   ├── template-cfn.yml
 │   ├── template-iam.yml
 │   ├── template-route_table.yml
 │   ├── template-s3.yml
@@ -72,7 +73,7 @@ aws_simple_architecture-lab/
 - **Load balancing:** Internet-facing ALB with an HTTP listener forwarding to a health-checked target group.
 - **Artifacts:** S3 bucket (public access blocked, SSE-S3 encrypted) holding the installer scripts that every instance downloads at bootstrap.
 - **CI/CD:** `main.yml` dispatches reusable `deploy.yml` / `destroy.yml` workflows; every shared value comes from a single config file (`.github/config/pipeline.env`) loaded by the `load-config` composite action, so reusable workflows need no variable plumbing.
-- **IaC security gate:** Trivy scans all CloudFormation templates before deploying and fails on HIGH or CRITICAL misconfigurations, with three explicitly documented exceptions in `.trivyignore`.
+- **IaC security gate:** Trivy scans all CloudFormation templates before deploying and fails on HIGH or CRITICAL misconfigurations, with four explicitly documented exceptions in `.trivyignore`.
 
 ## CloudFormation Stacks
 
@@ -89,7 +90,7 @@ Deployed in dependency order (S3 → IAM → VPC → Subnets → Route Tables �
 | `template-alb.yml` | `AlbStack` | Target group, internet-facing ALB, HTTP listener |
 | `template-asg.yml` | `AsgStack` | Launch template (Ubuntu 26.04, IMDSv2) + auto scaling group |
 
-> A CloudFront distribution (`CfnStack`) was part of the original architecture and is currently disabled by design; the template was removed and can be recovered from git history.
+> A CloudFront distribution (`CfnStack`) is kept in `cfn-templates/template-cfn.yml` but is not part of the CI deploy order; its accepted Trivy exceptions are listed in [Notes](#notes).
 
 ## Instance Bootstrap (LAMP Deployment)
 
@@ -133,7 +134,7 @@ Trigger the workflow manually from the **Actions** tab using `workflow_dispatch`
 
 The workflow is defined in [`.github/workflows/main.yml`](.github/workflows/main.yml) and delegates to:
 
-- [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — runs the **Trivy gate** first: every CloudFormation template is scanned for misconfigurations and the deploy **fails on HIGH or CRITICAL findings**. Three exceptions are documented in [`.trivyignore`](.trivyignore) (see [Notes](#notes)). The SARIF report lands in the repository **Security** tab and in the run **Artifacts** for review. On success it deploys the nine stacks in dependency order and uploads the installer scripts to the artifacts bucket.
+- [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — runs the **Trivy gate** first: every CloudFormation template is scanned for misconfigurations and the deploy **fails on HIGH or CRITICAL findings**. Four exceptions are documented in [`.trivyignore`](.trivyignore) (see [Notes](#notes)). The SARIF report lands in the repository **Security** tab and in the run **Artifacts** for review. On success it deploys the nine stacks in dependency order and uploads the installer scripts to the artifacts bucket.
 - [`.github/workflows/destroy.yml`](.github/workflows/destroy.yml) — deletes the stacks in reverse creation order and empties the artifacts bucket first (AWS refuses to delete non-empty buckets).
 
 ### Accessing the Application
@@ -160,6 +161,28 @@ aws cloudformation deploy \
 ```
 
 The full ordered sequence — including installer uploads and every stack's parameter overrides — lives in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+
+### Local Security Scan (Trivy)
+
+Run the same misconfiguration gate the CI pipeline enforces, before pushing. From the **repository root** — Trivy resolves [`.trivyignore`](.trivyignore) from the current working directory:
+
+```sh
+trivy config --severity HIGH,CRITICAL --exit-code 1 cfn-templates/
+```
+
+- `config` — IaC misconfiguration scan of `cfn-templates/`, mirroring the Trivy step in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+- `--severity HIGH,CRITICAL` — only HIGH and CRITICAL findings are reported.
+- `--exit-code 1` — exit with status `1` when a finding is reported, so the command can gate local hooks the same way it gates CI.
+
+Accepted findings are filtered by [`.trivyignore`](.trivyignore) and by the inline `# trivy:ignore:AVD-AWS-0013` comment in `template-cfn.yml`; with the current exception list the scan exits `0`.
+
+Trivy install (also available via `apt`, `brew`, `choco` — see the [installation guide](https://trivy.dev/latest/getting-started/installation/)):
+
+```sh
+curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+```
+
+CI pins Trivy `v0.70.0` through `aquasecurity/trivy-action@v0.36.0`; a newer local Trivy can enable additional checks.
 
 ## Destroying the Lab
 
@@ -213,7 +236,8 @@ A fork needs only its own AWS identity — there is no Terraform state, backend 
 ## Notes
 
 - This pipeline was **migrated from Azure DevOps** (`azure-pipeline.yml` heritage); Checkov was replaced by Trivy, and the Azure `ManualValidation` stage was dropped in favor of the Trivy hard gate.
-- **CloudFront is intentionally disabled** and the ALB serves plain HTTP. TLS termination (ACM certificate + HTTPS listener) is planned for the near future; until then `AVD-AWS-0053`/`AVD-AWS-0054` are temporary exceptions in [`.trivyignore`](.trivyignore). `AVD-AWS-0132` is a permanent-for-lab exception (SSE-S3 instead of a customer-managed KMS key). Full history: [`docs/trivy-findings-report.md`](docs/trivy-findings-report.md).
+- **CloudFront is not deployed by the CI pipeline** and the ALB serves plain HTTP. TLS termination (ACM certificate + HTTPS listener) is planned for the near future; until then `AVD-AWS-0053`/`AVD-AWS-0054` are temporary exceptions in [`.trivyignore`](.trivyignore). `AVD-AWS-0132` is a permanent-for-lab exception (SSE-S3 instead of a customer-managed KMS key). Full history: [`docs/trivy-findings-report.md`](docs/trivy-findings-report.md).
+- `template-cfn.yml` (CloudFront distribution, scanned by the gate but not deployed) carries two accepted exceptions: `AVD-AWS-0011` (no WAF — a metered service, and CLOUDFRONT-scoped web ACLs must live in us-east-1) in [`.trivyignore`](.trivyignore), and `AVD-AWS-0013` (default `*.cloudfront.net` certificate pins the security policy to TLSv1; fixing requires a custom domain + ACM certificate in us-east-1) suppressed inline in the template.
 - The ASG runs with `min = desired = max = 1` to keep lab costs low; the subnets and ALB already span two AZs, so scaling out is a parameter change.
 - Two NAT gateways (one per AZ) are provisioned for availability; a cost-minimized variant would drop to one.
 - The AMI is pinned in `pipeline.env` and Ubuntu rotates builds periodically — refresh it from the [Ubuntu AMI locator](https://cloud-images.ubuntu.com/locator/ec2/) when it becomes stale. It is region-locked to `us-east-1`.

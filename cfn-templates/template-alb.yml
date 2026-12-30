@@ -74,6 +74,11 @@ Resources:
       Protocol: HTTP
 
 Outputs:
+  Arn:
+    Description: AlbArn
+    Value: !Ref SimpleElasticLoadBalancer
+    Export:
+      Name: !Sub ${AWS::StackName}-AlbArn
   TargetGroup:
     Description: SimpleTargetGroup
     Value: !Ref SimpleTargetGroup

@@ -13,3 +13,12 @@ AVD-AWS-0132
 # planned for the near future. REMOVE BOTH ENTRIES when TLS lands.
 AVD-AWS-0053
 AVD-AWS-0054
+#
+# AVD-AWS-0011: CloudFront distribution does not utilize a WAF.
+# Accepted 2026-12-30: AWS WAF is a metered service (~$5/web ACL + $1/rule
+# per month plus per-request charges) and CLOUDFRONT-scoped web ACLs must
+# reside in us-east-1, neither of which fits this lab deployment. If this
+# distribution ever fronts production traffic, remove this entry and attach
+# an AWS WAFv2 Web ACL (e.g. Managed Rules: CommonRuleSet +
+# KnownBadInputsRuleSet, associated via DistributionConfig.WebACLId).
+AVD-AWS-0011
