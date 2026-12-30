@@ -97,6 +97,11 @@ Resources:
     Type: AWS::AutoScaling::AutoScalingGroup
     Properties:
       AutoScalingGroupName: SimpleAutoScalingGroup
+      # ELB health checks replace instances that fail the target-group health
+      # path even when the OS itself is up. The grace period must cover the
+      # full LAMP bootstrap (apt installs + bucket download + git clone + DB import).
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 900
       DesiredCapacity: 1
       MaxSize: 1
       MinSize: 1

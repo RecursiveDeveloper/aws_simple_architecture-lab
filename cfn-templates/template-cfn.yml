@@ -18,7 +18,7 @@ Resources:
         trust:
           src: infer
           conf: low
-          note: rationale not documented
+          note: Keeps the ALB off the public internet; traffic enters through CloudFront instead of a public listener.
     Properties:
       Tags: 
         - Key: Environment
@@ -46,7 +46,7 @@ Resources:
         trust:
           src: infer
           conf: low
-          note: rationale not documented
+          note: The default *.cloudfront.net certificate pins the viewer TLS policy to TLSv1; accepted for the lab (see the AWS-0013 comment above).
     Properties:
       DistributionConfig:
         Enabled: true

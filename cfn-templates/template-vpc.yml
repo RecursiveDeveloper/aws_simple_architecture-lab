@@ -7,7 +7,7 @@ Resources:
     Type: AWS::EC2::VPC
     Properties:
       CidrBlock: 10.0.0.0/16
-      EnableDnsHostnames: false
+      EnableDnsHostnames: true
       EnableDnsSupport: true
       InstanceTenancy: default
       Tags:
@@ -28,13 +28,13 @@ Resources:
       InternetGatewayId: !Ref SimpleInternetGateway
 
   SimpleElasticIP1:
-   Type: AWS::EC2::EIP
-   Properties:
+    Type: AWS::EC2::EIP
+    Properties:
       Domain: vpc
   
   SimpleElasticIP2:
-   Type: AWS::EC2::EIP
-   Properties:
+    Type: AWS::EC2::EIP
+    Properties:
       Domain: vpc
 
 Outputs:

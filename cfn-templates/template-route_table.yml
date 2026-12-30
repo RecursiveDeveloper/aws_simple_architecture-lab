@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: 2010-09-09
 
-Description: VPC cloudformation template
+Description: Route table cloudformation template
 
 Parameters:
   VpcStackName:

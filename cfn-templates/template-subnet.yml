@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: 2010-09-09
 
-Description: VPC cloudformation template
+Description: Subnet cloudformation template
 
 Parameters:
   VpcStackName:
@@ -37,12 +37,12 @@ Resources:
   SimpleNATGateway1:
     Type: AWS::EC2::NatGateway
     Properties:
-        AllocationId: 
-          Fn::ImportValue: !Sub ${VpcStackName}-ElasticIP1
-        SubnetId: !Ref SimplePublicSubnet1
-        Tags:
-        - Key: Name
-          Value: SimpleNATGateway1
+      AllocationId:
+        Fn::ImportValue: !Sub ${VpcStackName}-ElasticIP1
+      SubnetId: !Ref SimplePublicSubnet1
+      Tags:
+      - Key: Name
+        Value: SimpleNATGateway1
 
   SimplePublicSubnet2:
     Type: AWS::EC2::Subnet
@@ -71,12 +71,12 @@ Resources:
   SimpleNATGateway2:
     Type: AWS::EC2::NatGateway
     Properties:
-        AllocationId: 
-          Fn::ImportValue: !Sub ${VpcStackName}-ElasticIP2
-        SubnetId: !Ref SimplePublicSubnet2
-        Tags:
-        - Key: Name
-          Value: SimpleNATGateway2
+      AllocationId:
+        Fn::ImportValue: !Sub ${VpcStackName}-ElasticIP2
+      SubnetId: !Ref SimplePublicSubnet2
+      Tags:
+      - Key: Name
+        Value: SimpleNATGateway2
 
 Outputs:
   PublicSubnet1:
